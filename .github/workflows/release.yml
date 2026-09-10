@@ -31,6 +31,9 @@ jobs:
             exit 1
           fi
 
+      - name: Install Jujutsu
+        run: cargo install --locked --bin jj jj-cli
+
       - name: Run tests
         # Cargo.lock is not checked in, so a fresh checkout needs Cargo to
         # generate it before compiling the project.

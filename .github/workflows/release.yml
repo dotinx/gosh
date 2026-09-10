@@ -32,7 +32,9 @@ jobs:
           fi
 
       - name: Run tests
-        run: cargo test --locked
+        # Cargo.lock is not checked in, so a fresh checkout needs Cargo to
+        # generate it before compiling the project.
+        run: cargo test
 
       - name: Install cross
         uses: taiki-e/install-action@v2

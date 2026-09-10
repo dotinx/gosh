@@ -3,6 +3,7 @@ set -e  # 遇到错误立即停止
 
 # --- 配置部分 ---
 APP_NAME="naj"
+BINARY_NAMES=("naj" "nag")
 OUTPUT_DIR="dist"
 # 新增：获取 dist 目录的绝对物理路径
 mkdir -p "$OUTPUT_DIR"
@@ -49,29 +50,27 @@ for target in "${TARGETS[@]}"; do
     echo "------------------------------------------------"
 
     # 1. 使用 cross 编译 release 版本
-    cross build --target "$target" --release
+    cross build --target "$target" --release --bins
 
-    # 2. 准备打包
-    BINARY_NAME="$APP_NAME"
-    if [[ $target == *"windows"* ]]; then
-        BINARY_NAME="${APP_NAME}.exe"
-    fi
-
-    # 查找编译生成的二进制文件位置
-    BUILD_BIN_PATH="target/$target/release/$BINARY_NAME"
-
-    if [ ! -f "$BUILD_BIN_PATH" ]; then
-        echo "❌ Error: Binary not found at $BUILD_BIN_PATH"
-        exit 1
-    fi
-
-    # 3. 打包文件名格式: naj-v0.1.0-x86_64-unknown-linux-musl.tar.gz
+    # 2. 打包文件名格式: naj-v0.1.0-x86_64-unknown-linux-musl.tar.gz
     ARCHIVE_NAME="${APP_NAME}-v${VERSION}-${target}"
 
     # 进入输出目录进行打包操作
     # 创建一个临时目录来存放二进制文件和文档（如果有 README/LICENSE）
     TMP_DIR=$(mktemp -d)
-    cp "$BUILD_BIN_PATH" "$TMP_DIR/"
+    for binary in "${BINARY_NAMES[@]}"; do
+        BINARY_NAME="$binary"
+        if [[ $target == *"windows"* ]]; then
+            BINARY_NAME="${binary}.exe"
+        fi
+
+        BUILD_BIN_PATH="target/$target/release/$BINARY_NAME"
+        if [ ! -f "$BUILD_BIN_PATH" ]; then
+            echo "❌ Error: Binary not found at $BUILD_BIN_PATH"
+            exit 1
+        fi
+        cp "$BUILD_BIN_PATH" "$TMP_DIR/"
+    done
     # 如果有 README 或 LICENSE，也可以 cp 到 TMP_DIR
     # cp README.md LICENSE "$TMP_DIR/"
 

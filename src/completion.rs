@@ -129,13 +129,106 @@ complete -c naj -n 'not __naj_has_profile' -l completion -x -a 'bash elvish fish
 complete -c naj -n '__naj_has_profile' -fa '(__naj_git_complete)'
 "#;
 
+const NAG_ZSH: &str = r#"#compdef nag
+# nag(1) completion for zsh.
+
+_nag() {
+    if (( CURRENT == 2 )); then
+        local -a profiles
+        profiles=(${(f)"$(command nag -l 2>/dev/null)"})
+        _arguments -s \
+            '(-c --create)'{-c,--create}'[Create a Jujutsu profile: NAME EMAIL ID]' \
+            '(-l --list)'{-l,--list}'[List Jujutsu profiles]' \
+            '(-r --remove)'{-r,--remove}'[Remove a Jujutsu profile]:profile id:($profiles)' \
+            '--scope[Persistent binding scope]:scope:(repo workspace)' \
+            '--completion[Generate shell completion script]:shell:(bash elvish fish powershell zsh)' \
+            '(-h --help)'{-h,--help}'[Print help]' \
+            '(-V --version)'{-V,--version}'[Print version]' \
+            "1:profile id:($profiles)"
+        return
+    fi
+
+    words=( jj "${(@)words[3,-1]}" )
+    (( CURRENT -= 1 ))
+    _normal
+}
+
+compdef _nag nag
+"#;
+
+const NAG_BASH: &str = r#"# nag(1) completion for bash.
+
+_nag() {
+    local cur
+    cur="${COMP_WORDS[COMP_CWORD]}"
+
+    if (( COMP_CWORD == 1 )); then
+        COMPREPLY=( $(compgen -W "\
+-c --create -l --list -r --remove --scope \
+--completion -h --help -V --version \
+$(nag -l 2>/dev/null)" -- "$cur") )
+        return
+    fi
+
+    if declare -F _jj >/dev/null 2>&1; then
+        COMP_WORDS=( jj "${COMP_WORDS[@]:2}" )
+        COMP_CWORD=$(( COMP_CWORD - 1 ))
+        _jj
+    fi
+}
+
+complete -F _nag nag
+"#;
+
+const NAG_FISH: &str = r#"# nag(1) completion for fish.
+
+complete -c nag -e 2>/dev/null
+
+function __nag_profiles
+    nag -l 2>/dev/null
+end
+
+function __nag_has_profile
+    set -l tokens (commandline -opc)
+    test (count $tokens) -ge 2; and contains -- $tokens[2] (__nag_profiles)
+end
+
+function __nag_jj_complete
+    set -l line (commandline -cp)
+    set -l jjline (string replace -r '^\s*\S+\s+\S+' jj -- "$line")
+    complete -C "$jjline"
+end
+
+complete -c nag -n 'not __nag_has_profile' -f -a '(__nag_profiles)' -d 'Jujutsu profile ID'
+complete -c nag -n 'not __nag_has_profile' -s c -l create -d 'Create a Jujutsu profile: NAME EMAIL ID'
+complete -c nag -n 'not __nag_has_profile' -s l -l list -d 'List Jujutsu profiles'
+complete -c nag -n 'not __nag_has_profile' -s r -l remove -x -a '(__nag_profiles)' -d 'Remove a Jujutsu profile'
+complete -c nag -n 'not __nag_has_profile' -l scope -x -a 'repo workspace' -d 'Persistent binding scope'
+complete -c nag -n 'not __nag_has_profile' -l completion -x -a 'bash elvish fish powershell zsh' -d 'Generate shell completion script'
+complete -c nag -n '__nag_has_profile' -fa '(__nag_jj_complete)'
+"#;
+
 pub fn print_completion(shell: Shell) -> Result<()> {
     match shell {
         Shell::Zsh => print!("{}", ZSH),
         Shell::Bash => print!("{}", BASH),
         Shell::Fish => print!("{}", FISH),
         other => {
-            let mut cmd = crate::Cli::command();
+            let mut cmd = crate::NajCli::command();
+            let name = cmd.get_name().to_string();
+            generate(other, &mut cmd, name, &mut io::stdout());
+        }
+    }
+    Ok(())
+}
+
+pub fn print_nag_completion(shell: Shell) -> Result<()> {
+    match shell {
+        Shell::Zsh => print!("{}", NAG_ZSH),
+        Shell::Bash => print!("{}", NAG_BASH),
+        Shell::Fish => print!("{}", NAG_FISH),
+        other => {
+            let mut cmd = crate::NagCli::command();
             let name = cmd.get_name().to_string();
             generate(other, &mut cmd, name, &mut io::stdout());
         }

@@ -22,6 +22,11 @@ It ensures that the correct email, signing key, and SSH command are used for eve
 cargo install naj
 ```
 
+This installs both `naj` and the experimental `nag` command. To install only
+one command, use `cargo install naj --bin naj` or `cargo install naj --bin nag`.
+For local development, `cargo run` defaults to `naj`; use `cargo run --bin nag`
+to run the experimental Jujutsu command.
+
 ### From Source
 
 ```bash
@@ -115,6 +120,89 @@ For `zsh`, `bash`, and `fish`, the generated script completes profile IDs
 (dynamically, from `naj -l`) at the first position and delegates everything
 after the profile to git's own completion. `powershell` and `elvish` fall
 back to static flag completion.
+
+## Nag (Experimental Jujutsu Support)
+
+`nag` manages Jujutsu identities independently from Naj. It is experimental
+and targets Jujutsu 0.44 or newer.
+
+```bash
+# Create an independent Jujutsu profile.
+nag -c "Alice Work" "alice@company.com" work
+
+# Create or clone with this profile, then bind it to the resulting jj repo.
+nag work git init backend
+nag work git clone git@github.com:company/backend.git
+
+# Persistently bind the current repo (the default scope is repo).
+cd backend
+nag work
+
+# Bind only the current jj workspace.
+nag --scope workspace work
+
+# Run one jj command with the profile without changing persistent config.
+nag work new -m "Fix deployment"
+```
+
+Nag profiles live separately from Naj profiles:
+
+* **Config File**: `~/.config/nag/config.toml`
+* **Profiles**: `~/.config/nag/profiles/*.toml`
+* `NAG_CONFIG_PATH`: Override the Nag config directory for testing or custom setups.
+
+The default persistent scope is configurable in `config.toml`:
+
+```toml
+profile_dir = "~/.config/nag/profiles"
+default_scope = "repo" # or "workspace"
+```
+
+`--scope repo` or `--scope workspace` overrides this setting for one command.
+
+New profiles explicitly use `signing.backend = "none"` and
+`signing.behavior = "drop"`, so a global Jujutsu signing identity is not used
+accidentally. Profiles accept only Jujutsu identity, signing, and
+`git.sign-on-push` settings. For example, an SSH signing profile can be:
+
+```toml
+[user]
+name = "Alice Work"
+email = "alice@company.com"
+
+[signing]
+behavior = "own"
+backend = "ssh"
+key = "ssh-ed25519 AAAA... alice@company.com"
+
+[signing.backends.ssh]
+program = "ssh-keygen"
+allowed-signers = "~/.ssh/allowed_signers"
+revocation-list = "~/.ssh/revocations"
+
+[git]
+sign-on-push = true
+```
+
+Temporary commands inject the profile with Jujutsu's `--config-file` option.
+Persistent bindings use Jujutsu's native `--repo` or `--workspace` config and
+only remove keys previously written by Nag when switching profiles. Nag does
+not read, change, or migrate `~/.config/naj`.
+
+Jujutsu has no public equivalent to Git's `core.sshCommand`, so Nag does not
+map that setting. Use an SSH agent or host aliases in `~/.ssh/config` for
+remote authentication. In a colocated repository, use `naj` for Git identity
+and `nag` for Jujutsu identity; their profiles and configuration are separate.
+
+### Nag Completion
+
+```bash
+source <(nag --completion zsh)
+```
+
+For `zsh`, `bash`, and `fish`, Nag completes its profile ID first and delegates
+the remaining arguments to Jujutsu completion. Other supported shells use
+static completion.
 
 ## ⚙️ Configuration
 

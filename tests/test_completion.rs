@@ -54,3 +54,27 @@ fn test_powershell_completion_falls_back_to_static_generation() {
         .success()
         .stdout(predicates::str::contains("naj"));
 }
+
+#[test]
+fn test_nag_completions_delegate_to_jj() {
+    Command::new(env!("CARGO_BIN_EXE_nag"))
+        .args(["--completion", "zsh"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("compdef _nag nag"))
+        .stdout(predicates::str::contains("words=( jj"));
+
+    Command::new(env!("CARGO_BIN_EXE_nag"))
+        .args(["--completion", "bash"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("complete -F _nag nag"))
+        .stdout(predicates::str::contains("_jj"));
+
+    Command::new(env!("CARGO_BIN_EXE_nag"))
+        .args(["--completion", "fish"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("complete -c nag"))
+        .stdout(predicates::str::contains("complete -C"));
+}

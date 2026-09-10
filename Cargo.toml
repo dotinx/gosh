@@ -1,8 +1,9 @@
 [package]
 name = "naj"
-version = "0.1.6"
+version = "0.2.0"
 edition = "2021"
-description = "A Git identity switcher."
+description = "Git and Jujutsu (experimental) identity switchers."
+default-run = "naj"
 authors = ["INX <inx@inx.wf>"]
 license = "BSD-2-Clause"
 readme = "README.md"
@@ -27,4 +28,8 @@ predicates = "3.1"
 
 [[bin]]
 name = "naj"
+path = "src/main.rs"
+
+[[bin]]
+name = "nag"
 path = "src/main.rs"

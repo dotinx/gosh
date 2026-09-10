@@ -6,6 +6,9 @@ mod completion;
 mod config;
 mod git;
 mod manage;
+mod nag;
+mod nag_config;
+mod nag_manage;
 mod sanitizer;
 mod utils;
 
@@ -19,7 +22,7 @@ mod utils;
 #[command(
     long_about = "Naj (/*ŋˤajʔ/ 'I/Me') helps you manage multiple Git identities (Work, Personal, Open Source) without messing up your local config or SSH keys.\n\nIt ensures that the correct email, signing key, and SSH command are used for every commit."
 )]
-struct Cli {
+pub(crate) struct NajCli {
     /// The Profile ID to switch to (e.g., 'work', 'personal').
     ///
     /// If arguments are provided after this ID, they are passed to git.
@@ -65,10 +68,77 @@ struct Cli {
     completion: Option<Shell>,
 }
 
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum NagScope {
+    Repo,
+    Workspace,
+}
+
+impl Default for NagScope {
+    fn default() -> Self {
+        Self::Repo
+    }
+}
+
+impl NagScope {
+    fn as_jj_flag(self) -> &'static str {
+        match self {
+            Self::Repo => "--repo",
+            Self::Workspace => "--workspace",
+        }
+    }
+}
+
+#[derive(Parser)]
+#[command(name = "nag")]
+#[command(version)]
+#[command(author)]
+#[command(about = "An experimental Jujutsu identity switcher.")]
+#[command(
+    long_about = "Nag is an experimental Jujutsu identity switcher. It keeps profiles in ~/.config/nag and uses Jujutsu's native repo or workspace configuration."
+)]
+pub(crate) struct NagCli {
+    /// The Jujutsu profile ID to switch to.
+    ///
+    /// If arguments are provided after this ID, they are passed to jj.
+    /// Example: `nag work new -m \"fix\"`
+    #[arg(value_name = "PROFILE_ID")]
+    profile_id: Option<String>,
+
+    /// Jujutsu arguments to execute immediately after switching.
+    #[arg(
+        value_name = "JJ_ARGS",
+        trailing_var_arg = true,
+        allow_hyphen_values = true
+    )]
+    jj_args: Vec<String>,
+
+    /// Config scope used when persistently binding a profile.
+    #[arg(long, value_enum, value_name = "SCOPE")]
+    scope: Option<NagScope>,
+
+    /// Create a new Jujutsu profile.
+    #[arg(short, long, num_args = 3, value_names = ["NAME", "EMAIL", "ID"])]
+    create: Option<Vec<String>>,
+
+    /// List all available Jujutsu profiles.
+    #[arg(short, long)]
+    list: bool,
+
+    /// Remove a Jujutsu profile by ID.
+    #[arg(short, long, value_name = "ID")]
+    remove: Option<String>,
+
+    /// Generate shell completion script.
+    #[arg(long, value_enum, value_name = "SHELL")]
+    completion: Option<Shell>,
+}
+
 // --- 2. Main entrypoint ---
 
-fn main() -> Result<()> {
-    let cli = Cli::parse();
+fn run_naj() -> Result<()> {
+    let cli = NajCli::parse();
 
     // Handle completion generation first (no config load — fastest path).
     if let Some(shell) = cli.completion {
@@ -106,9 +176,67 @@ fn main() -> Result<()> {
         // No profile_id and no flag: print help
         if !cli.list && cli.create.is_none() && cli.remove.is_none() && cli.completion.is_none() {
             use clap::CommandFactory;
-            Cli::command().print_help()?;
+            NajCli::command().print_help()?;
         }
     }
 
     Ok(())
+}
+
+fn run_nag() -> Result<()> {
+    let cli = NagCli::parse();
+
+    if let Some(shell) = cli.completion {
+        return completion::print_nag_completion(shell);
+    }
+
+    let config = nag_config::load_config()?;
+
+    if cli.list {
+        nag_manage::list_profiles(&config)?;
+        return Ok(());
+    }
+
+    if let Some(args) = cli.create {
+        nag_manage::create_profile(&config, &args[0], &args[1], &args[2])?;
+        return Ok(());
+    }
+
+    if let Some(id) = cli.remove {
+        nag_manage::remove_profile(&config, &id)?;
+        return Ok(());
+    }
+
+    if let Some(profile_id) = cli.profile_id {
+        nag::run(
+            &config,
+            &profile_id,
+            &cli.jj_args,
+            cli.scope.unwrap_or(config.default_scope),
+        )?;
+    } else {
+        use clap::CommandFactory;
+        NagCli::command().print_help()?;
+    }
+
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let executable = std::env::args_os()
+        .next()
+        .and_then(|path| {
+            std::path::Path::new(&path)
+                .file_stem()
+                .map(|name| name.to_owned())
+        })
+        .and_then(|name| name.to_str().map(str::to_owned));
+
+    match executable.as_deref() {
+        Some("naj") => run_naj(),
+        Some("nag") => run_nag(),
+        _ => Err(anyhow::anyhow!(
+            "This binary must be invoked as either 'naj' or 'nag'"
+        )),
+    }
 }
